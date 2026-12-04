@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Fedora 44 aarch64: current upstream Hyprland stack and Hyprgrass, private RPM.
+# Fedora aarch64: current upstream Hyprland stack and Hyprgrass, private RPM.
 # ANLAND_STAGE=check|prepare|build ANLAND_WITH_DEPS=1 JOBS=4 ANLAND_INSTALL=0
 set -uo pipefail
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
-# Fedora build/package functions are local to this WM recipe.
+FEDORA_RELEASE=${SCRIPT_DIR##*/Fedora}
+FEDORA_RELEASE=${FEDORA_RELEASE%_v5}
 fedora_die() { printf 'fedora-build: %s\n' "$*" >&2; exit 1; }
 
 fedora_run() { "$@" || fedora_die "failed: $*"; }
@@ -11,8 +12,8 @@ fedora_run() { "$@" || fedora_die "failed: $*"; }
 fedora_preflight() {
     local ID VERSION_ID
     source /etc/os-release || fedora_die 'cannot identify distribution'
-    [[ $ID == fedora && $VERSION_ID == 44 && $(uname -m) == aarch64 ]] ||
-        fedora_die 'requires native Fedora 44 aarch64'
+    [[ $ID == fedora && $VERSION_ID == "$FEDORA_RELEASE" && $VERSION_ID =~ ^4[45]$ && $(uname -m) == aarch64 ]] ||
+        fedora_die "requires native Fedora $FEDORA_RELEASE aarch64"
     [[ $(id -u) != 0 ]] || fedora_die 'compile as an ordinary user'
     JOBS=${JOBS:-4}
     [[ $JOBS =~ ^[1-9][0-9]*$ ]] || fedora_die 'JOBS must be a positive integer'
@@ -30,9 +31,10 @@ fedora_preflight() {
 fedora_initialize() {
     fedora_preflight
     ROOT=$(cd -- "$SCRIPT_DIR/../../.." && pwd -P) || fedora_die 'repository root'
-    source "$ROOT/producers/common/fedora-latest-srpm.sh"
+    source "$ROOT/producers/common/fedora-latest-srpm.sh" || fedora_die 'cannot load shared Fedora build functions'
     source "$ROOT/producers/common/latest-source.sh"
-    WORKDIR=$(realpath -m -- "${WORKDIR:-${XDG_CACHE_HOME:-$HOME/.cache}/anland-$1-fedora44}") || fedora_die 'cache path'
+    source "$ROOT/producers/hyprland/build-dependencies.sh"
+    WORKDIR=$(realpath -m -- "${WORKDIR:-${XDG_CACHE_HOME:-$HOME/.cache}/anland-$1-fedora${FEDORA_RELEASE}}") || fedora_die 'cache path'
     ARTIFACTS_DIR=$(realpath -m -- "${ARTIFACTS_DIR:-${ARTIFACTS:-$SCRIPT_DIR/artifacts}}") || fedora_die 'artifact path'
     [[ $WORKDIR != / && $WORKDIR != "$HOME" && $WORKDIR != "$ROOT" && $WORKDIR != "$ROOT/"* ]] || fedora_die 'WORKDIR must be a separate cache'
     [[ $ARTIFACTS_DIR != / && $ARTIFACTS_DIR != "$HOME" && $ARTIFACTS_DIR != "$ROOT" && $ARTIFACTS_DIR != "$WORKDIR" ]] || fedora_die 'unsafe artifact directory'
@@ -51,7 +53,7 @@ import hashlib, pathlib, sys
 root, recipe = map(pathlib.Path, sys.argv[1:])
 h = hashlib.sha256()
 paths = [recipe/'build.sh', root/'producers/common/fedora-latest-srpm.sh',
-         root/'producers/common/latest-source.sh']
+         root/'producers/common/latest-source.sh', root/'producers/hyprland/build-dependencies.sh']
 for folder in (recipe, recipe.parent/'anland_backend', root/'libdisplay_producer', root/'common'):
     paths += [p for p in folder.rglob('*') if p.is_file() and 'artifacts' not in p.parts]
 for p in sorted(set(paths)):
@@ -135,9 +137,9 @@ EOF
     local sonames
     sonames=$(find "$stage" -type f -name '*.so*' -exec readelf -d {} \; 2>/dev/null | sed -n 's/.*(SONAME).*\[\(.*\)\].*/\1/p' | sort -u | sed 's/[.]/\\./g' | paste -sd '|') || fedora_die 'private SONAME list'
     [[ -z $sonames ]] || printf '%%global __requires_exclude ^(%s)(\\(.*\\))?$\n' "$sonames" >> "$spec" || fedora_die 'private RPM dependencies'
-    cat >> "$spec" <<'EOF'
+    cat >> "$spec" <<EOF
 %description
-Native Fedora 44 runtime built from current upstream sources. Installing this package
+Native Fedora $FEDORA_RELEASE runtime built from current upstream sources. Installing this package
 does not enable, stop or restart graphical sessions or desktop services.
 %prep
 %build
@@ -158,17 +160,6 @@ EOF
     fedora_run rm -f -- "$marker"
 }
 
-fedora_publish_rpm() {
-    local file=$1 destination="$ARTIFACTS_DIR/${1##*/}" architecture
-    architecture=$(rpm -qp --qf '%{ARCH}' "$file") || fedora_die 'RPM architecture'
-    [[ $architecture == aarch64 || $architecture == noarch ]] || fedora_die "wrong architecture: $file"
-    fedora_run rpm -K "$file"
-    fedora_run rpm -qpl "$file" >/dev/null
-    [[ ! -e $destination.sig && ! -L $destination.sig ]] || cmp -s "$file" "$destination" || fedora_die "existing signature preserved: $destination.sig"
-    fedora_run cp -p -- "$file" "$destination"
-    packages+=("$destination")
-}
-
 fedora_srpm_build() {
     local top=$FEDORA_SRPM_TOP spec=$FEDORA_SRPM_SPEC marker file found=0
     if [[ $ANLAND_WITH_DEPS == 1 ]]; then
@@ -185,20 +176,14 @@ fedora_srpm_build() {
     fedora_run rm -f -- "$marker"
 }
 
-fedora_xwayland() {
-    # Every WM keeps its Xwayland inputs alongside its own distro recipe.
-    fedora_srpm_prepare xorg-x11-server-Xwayland "$SCRIPT_DIR/xwayland.patch"
-    [[ $ANLAND_STAGE != build ]] || fedora_srpm_build
-}
-
 fedora_finish() {
     [[ ${#packages[@]} -gt 0 ]] || fedora_die 'empty Fedora package set'
     printf '%s\n' "${packages[@]##*/}" > "$WORKDIR/packages.list" || fedora_die 'package list'
     (cd "$ARTIFACTS_DIR" && sha256sum -- "${packages[@]##*/}" > "$WORKDIR/SHA256SUMS" && sha256sum -c "$WORKDIR/SHA256SUMS") || fedora_die 'package checksums'
-    python3 - "$ROOT" "$FEDORA_INPUT_ID" "$WORKDIR/build-inputs.json" <<'PY' || fedora_die 'build record'
+    python3 - "$ROOT" "$FEDORA_INPUT_ID" "$WORKDIR/build-inputs.json" "fedora$FEDORA_RELEASE" <<'PY' || fedora_die 'build record'
 import json,subprocess,sys
-root,identity,out=sys.argv[1:]
-record={'distribution':'fedora44','architecture':'aarch64','input_sha256':identity,
+root,identity,out,distribution=sys.argv[1:]
+record={'distribution':distribution,'architecture':'aarch64','input_sha256':identity,
  'anland_revision':subprocess.check_output(['git','-C',root,'rev-parse','HEAD'],text=True).strip(),
  'graphical_test':False}
 open(out,'w').write(json.dumps(record,indent=2)+'\n')
@@ -216,12 +201,12 @@ fedora_dependencies pipewire-devel cairo-devel pango-devel libdrm-devel libxkbco
     libglvnd-devel mesa-libgbm-devel libinput-devel libseat-devel libdisplay-info-devel systemd-devel \
     libxcb-devel xcb-util-wm-devel xcb-util-errors-devel libXcursor-devel libXcomposite-devel \
     libXfixes-devel libXrender-devel libX11-devel wayland-devel wayland-protocols-devel \
-    libevdev-devel libei-devel lcms2-devel lua-devel muParser-devel pixman-devel re2-devel \
+    libevdev-devel libei-devel libeis-devel libcanberra-devel sdbus-cpp-devel lcms2-devel lua-devel muParser-devel pixman-devel re2-devel readline-devel \
     tomlplusplus-devel openssl-devel udis86-devel hwdata-devel \
     glslang-devel glm-devel libjpeg-turbo-devel libwebp-devel file-devel libspng-devel \
     librsvg2-devel libjxl-devel libheif-devel libzip-devel patchelf pugixml-devel xxd
 if [[ $ANLAND_STAGE == check ]]; then
-    printf 'FEDORA44_RECIPE_OK hyprland (private current-source stack; no compilation)\n'; exit 0
+    printf 'FEDORA%s_RECIPE_OK hyprland (private current-source stack; no compilation)\n' "$FEDORA_RELEASE"; exit 0
 fi
 fedora_run mkdir -p "$WORKDIR/src" "$WORKDIR/downloads" "$WORKDIR/latest-sources"
 python3 - "$SCRIPT_DIR/sources.json" > "$WORKDIR/sources.tsv" <<'PY'
@@ -274,7 +259,7 @@ if ! fedora_reuse "$SOURCE_ROOT"; then
     fedora_seal "$SOURCE_ROOT"
 fi
 fedora_run mkdir -p "$BUILD_ROOT"
-if [[ $ANLAND_STAGE == prepare ]]; then fedora_xwayland; printf 'FEDORA44_PREPARED hyprland\n'; exit 0; fi
+if [[ $ANLAND_STAGE == prepare ]]; then fedora_xwayland; printf 'FEDORA%s_PREPARED hyprland\n' "$FEDORA_RELEASE"; exit 0; fi
 PREFIX=/usr/lib64/hyprland-anland
 STAGE="$BUILD_ROOT/stage"
 TOOLS="$BUILD_ROOT/tools"
@@ -282,6 +267,7 @@ fedora_run mkdir -p "$STAGE" "$TOOLS"
 export PATH="$TOOLS/bin:$STAGE$PREFIX/bin:$PATH"
 export PKG_CONFIG_PATH="$TOOLS/lib/pkgconfig:$TOOLS/share/pkgconfig:$STAGE$PREFIX/lib/pkgconfig:$STAGE$PREFIX/share/pkgconfig"
 export CMAKE_PREFIX_PATH="$TOOLS:$STAGE$PREFIX" LD_LIBRARY_PATH="$STAGE$PREFIX/lib"
+fedora_run hyprland_prepare_protocols "$SCRIPT_DIR/sources.json" "$WORKDIR" "$TOOLS" "$ANLAND_OFFLINE" "$JOBS"
 # The source export has no .git directory, so pass the current upstream identity to CMake.
 export GIT_COMMIT_HASH=${upstream_commits[hyprland]} GIT_TAG="git.${upstream_commits[hyprland]:0:12}"
 # Build the current scanner as a private host tool, outside the runtime and SDK stages.
@@ -292,15 +278,15 @@ fedora_run cmake --install "$BUILD_ROOT/hyprwayland-scanner"
 [[ $(command -v hyprwayland-scanner) == "$TOOLS/bin/hyprwayland-scanner" ]] || fedora_die 'current scanner is not first in PATH'
 scanner_version=$(hyprwayland-scanner --version) || fedora_die 'current scanner version query failed'
 [[ -n $scanner_version ]] || fedora_die 'current scanner did not report its version'
-printf 'FEDORA44_BUILD_TOOL hyprwayland-scanner %s (%s)\n' "$scanner_version" "$TOOLS/bin/hyprwayland-scanner"
+printf 'FEDORA%s_BUILD_TOOL hyprwayland-scanner %s (%s)\n' "$FEDORA_RELEASE" "$scanner_version" "$TOOLS/bin/hyprwayland-scanner"
 # Keep protocol XML from the current upstream repository private, not in the runtime RPM.
 fedora_run cmake -S "$SOURCE_ROOT/hyprland-protocols" -B "$BUILD_ROOT/hyprland-protocols" -G Ninja \
     -DCMAKE_INSTALL_PREFIX="$TOOLS" -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_INSTALL_DATADIR=share
 fedora_run cmake --build "$BUILD_ROOT/hyprland-protocols" --parallel "$JOBS"
 fedora_run cmake --install "$BUILD_ROOT/hyprland-protocols"
-fedora_run pkg-config --atleast-version=0.6.4 hyprland-protocols
+fedora_run pkg-config --atleast-version=0.8.0 hyprland-protocols
 [[ $(pkg-config --variable=pkgdatadir hyprland-protocols) -ef "$TOOLS/share/hyprland-protocols" ]] || fedora_die 'current protocol data is not first in pkg-config'
-printf 'FEDORA44_BUILD_DATA hyprland-protocols %s (%s)\n' "$(pkg-config --modversion hyprland-protocols)" "$TOOLS/share/hyprland-protocols"
+printf 'FEDORA%s_BUILD_DATA hyprland-protocols %s (%s)\n' "$FEDORA_RELEASE" "$(pkg-config --modversion hyprland-protocols)" "$TOOLS/share/hyprland-protocols"
 stage_pc() {
     local file
     while IFS= read -r -d '' file; do fedora_run sed -i "s|=$PREFIX|=$STAGE$PREFIX|g" "$file";

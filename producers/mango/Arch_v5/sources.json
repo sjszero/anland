@@ -2,18 +2,21 @@
   "suite": "Arch Linux ARM",
   "sources": {
     "mango": {
-      "url": "https://github.com/DreamMaoMao/mango.git"
+      "url": "https://github.com/DreamMaoMao/mango.git",
+      "revision": "c67213ce117d33c8d2c40b2550ae844e0fecaf65",
+      "version": "0.19.6"
     },
     "wlroots": {
       "url": "https://gitlab.freedesktop.org/wlroots/wlroots.git",
       "revision": "d783533489e1f75d6886c2ab5c5960090ef268f8"
     },
     "scenefx": {
-      "url": "https://github.com/wlrfx/scenefx.git"
+      "url": "https://github.com/wlrfx/scenefx.git",
+      "revision": "37ccd723bef49e6891156ffafce8f549f01446cc"
     }
   },
   "patches": {
-    "mango.patch": "5d4dddc3f15989a3b4b1b81485865cbbcf3eda062419843199f361272ca42a69",
+    "mango.patch": "7b992c973041689130c53f1f9537a649b15d47dde5e00902f90e0bbb47308a0e",
     "wlroots.patch": "aa6779bac078b448a31bd34dc1914aa99c7635cbfccc4ecd9a7d66543911c239",
     "scenefx.patch": "212c2a0972d6275180268869a6a7c2747d0f884b0831376eb9ef36b39743322c"
   },

@@ -8,6 +8,8 @@ pub(crate) mod display;
 pub(crate) mod event_sources;
 mod ffi;
 pub(crate) mod graphics;
+#[cfg(feature = "anland-runtime-v2")]
+pub(crate) mod hdr;
 pub mod input;
 pub(crate) mod lifetime;
 pub(crate) mod native;
@@ -18,4 +20,5 @@ pub(crate) mod scheduling;
 pub(crate) mod seat_input;
 pub(crate) mod services;
 pub(crate) mod submission;
+pub(crate) mod text_keyboard;
 pub(crate) mod topology;
