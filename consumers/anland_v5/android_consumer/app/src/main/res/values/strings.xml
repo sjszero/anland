@@ -473,4 +473,6 @@
     <string name="projection_extend_stop">Stop extending</string>
     <string name="projection_extend_failed">Could not extend the KWin desktop to the selected display.</string>
     <string name="projection_open_desktop">Open Anland desktop</string>
+    <string name="prism_v75">PRISM optical flow · Hexagon V75 (root)</string>
+    <string name="prism_v75_hint">Experimental. Start before the container. Requires an Anland PRISM mount and ChromaVK. No automatic frame generation.</string>
 </resources>

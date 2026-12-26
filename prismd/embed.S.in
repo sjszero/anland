@@ -1,0 +1,8 @@
+.section .rodata,"a",%progbits
+.balign 16
+.global dsp_start, dsp_end
+.hidden dsp_start, dsp_end
+dsp_start:
+.incbin "@PRISM_SKEL@"
+dsp_end:
+.section .note.GNU-stack,"",%progbits

@@ -1771,9 +1771,6 @@ public class SettingsActivity extends Activity {
         rootSwitch.setTextSize(14);
         rootSwitch.setPadding(0, dp(16), 0, 0);
         rootSwitch.setChecked(prefs.getBoolean(KEY_USE_ROOT, true));
-        rootSwitch.setOnCheckedChangeListener((v, checked) ->
-            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
-                .putBoolean(KEY_USE_ROOT, checked).apply());
         root.addView(rootSwitch);
 
         TextView rootHint = new TextView(this);
@@ -1782,6 +1779,35 @@ public class SettingsActivity extends Activity {
         rootHint.setTextColor(Color.GRAY);
         rootHint.setPadding(0, dp(4), 0, 0);
         root.addView(rootHint);
+
+        Switch prism = new Switch(this);
+        prism.setText(R.string.prism_v75);
+        prism.setTextSize(14);
+        prism.setPadding(0, dp(16), 0, 0);
+        prism.setEnabled(rootSwitch.isChecked());
+        prism.setChecked(prefs.getBoolean(PrismHelper.ENABLED, false));
+        prism.setOnCheckedChangeListener((button, checked) -> {
+            prefs.edit().putBoolean(PrismHelper.ENABLED, checked).apply();
+            PrismHelper.sync(this, prefs);
+        });
+        rootSwitch.setOnCheckedChangeListener((v, checked) -> {
+            prefs.edit().putBoolean(KEY_USE_ROOT, checked).apply();
+            prism.setEnabled(checked);
+            PrismHelper.sync(this, prefs);
+        });
+        root.addView(prism);
+        TextView prismStatus = new TextView(this);
+        prismStatus.setTextSize(12);
+        prismStatus.setTextColor(Color.GRAY);
+        prismStatus.setPadding(0, dp(4), 0, 0);
+        root.addView(prismStatus);
+        prismStatus.post(new Runnable() {
+            @Override public void run() {
+                if (!prismStatus.isAttachedToWindow()) return;
+                prismStatus.setText(getString(R.string.prism_v75_hint) + "\n" + PrismHelper.status());
+                prismStatus.postDelayed(this, 1000);
+            }
+        });
 
         // Foreground scheduling (root). The selected scope mode is snapshotted
         // on connect so an active helper always has one consistent restore path.

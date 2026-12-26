@@ -457,4 +457,6 @@
     <string name="projection_extend_stop">停止扩展</string>
     <string name="projection_extend_failed">无法将 KWin 桌面扩展到所选显示器。</string>
     <string name="projection_open_desktop">进入 Anland 桌面</string>
+    <string name="prism_v75">PRISM 光流 · Hexagon V75（需要 root）</string>
+    <string name="prism_v75_hint">实验功能。请在容器启动前开启，需要 PRISM 目录挂载和 ChromaVK。仅提供光流，不自动插帧。</string>
 </resources>

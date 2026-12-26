@@ -510,6 +510,7 @@ public class MainActivity extends Activity
     // the helper, launched via su, uses to hand back the daemon fd.
     private void applyConnectionConfig(Display output) {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        PrismHelper.sync(this, prefs);
         String sock = resolveSocketPath();
         boolean useRoot = prefs.getBoolean(KEY_USE_ROOT, true);
         String helperPath = getApplicationInfo().nativeLibraryDir + "/libfdhelper.so";

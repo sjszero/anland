@@ -117,3 +117,6 @@ set_target_properties(settopapp PROPERTIES
 
 target_compile_options(settopapp PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(settopapp log)
+
+# The PRISM helper is independent of the display transport.
+add_subdirectory("${LIBDISPLAY_DIR}/../../prismd" prismd)
