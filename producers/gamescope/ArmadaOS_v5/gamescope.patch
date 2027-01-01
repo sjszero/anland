@@ -1,8 +1,7 @@
 diff --git a/layer/VkLayer_FROG_gamescope_wsi.cpp b/layer/VkLayer_FROG_gamescope_wsi.cpp
-index 367782a..a200619 100644
 --- a/layer/VkLayer_FROG_gamescope_wsi.cpp
 +++ b/layer/VkLayer_FROG_gamescope_wsi.cpp
-@@ -26,6 +26,8 @@
+@@ -29,6 +29,8 @@
  #include <optional>
  
  #include <poll.h>
@@ -11,7 +10,7 @@ index 367782a..a200619 100644
  #include <sys/stat.h>
  // For limiter file.
  #include <time.h>
-@@ -479,6 +481,35 @@ namespace GamescopeWSILayer {
+@@ -585,6 +587,35 @@
      // Cached for comparison.
      std::optional<VkRect2D> cachedWindowRect;
  
@@ -47,7 +46,7 @@ index 367782a..a200619 100644
      bool isWayland() const {
        // Is native Wayland?
        return connection == nullptr;
-@@ -1719,7 +1750,7 @@ namespace GamescopeWSILayer {
+@@ -2197,7 +2228,7 @@
              continue;
            }
  
@@ -57,10 +56,9 @@ index 367782a..a200619 100644
              if (canBypass) {
                if (!(gamescopeSurface->flags & GamescopeLayerClient::Flag::NoSuboptimal))
 diff --git a/src/Script/Script.cpp b/src/Script/Script.cpp
-index fae5bfa..c289cf3 100644
 --- a/src/Script/Script.cpp
 +++ b/src/Script/Script.cpp
-@@ -126,7 +126,8 @@ namespace gamescope
+@@ -126,7 +126,8 @@
          }
          else
          {
@@ -71,10 +69,9 @@ index fae5bfa..c289cf3 100644
          }
  
 diff --git a/src/backend.h b/src/backend.h
-index fde91d5..4687582 100644
 --- a/src/backend.h
 +++ b/src/backend.h
-@@ -369,6 +369,8 @@ namespace gamescope
+@@ -369,6 +369,8 @@
          virtual bool SupportsTearing() const = 0;
  
          virtual bool UsesVulkanSwapchain() const = 0;
@@ -84,10 +81,9 @@ index fde91d5..4687582 100644
  
          virtual bool SupportsExplicitSync() const = 0;
 diff --git a/src/backends.h b/src/backends.h
-index 4e017bf..e64f845 100644
 --- a/src/backends.h
 +++ b/src/backends.h
-@@ -10,6 +10,7 @@ namespace gamescope
+@@ -10,6 +10,7 @@
          SDL,
          OpenVR,
          Headless,
@@ -95,7 +91,7 @@ index 4e017bf..e64f845 100644
          Wayland,
      };
  
-@@ -18,5 +19,6 @@ namespace gamescope
+@@ -18,5 +19,6 @@
      class CDRMBackend;
      class COpenVRBackend;
      class CHeadlessBackend;
@@ -103,10 +99,9 @@ index 4e017bf..e64f845 100644
      class CWaylandBackend;
  }
 diff --git a/src/color_helpers.cpp b/src/color_helpers.cpp
-index f4dcd98..4614bf0 100644
 --- a/src/color_helpers.cpp
 +++ b/src/color_helpers.cpp
-@@ -680,6 +680,8 @@ inline T applyShaper( const T & input, EOTF source, EOTF dest, const tonemapping
+@@ -680,6 +680,8 @@
  
      T flLinear = flGain * calcEOTFToLinear( input, source, tonemapping );
      flLinear = tonemapping.apply( flLinear );
@@ -115,7 +110,7 @@ index f4dcd98..4614bf0 100644
  
      return calcLinearToEOTF( flLinear, g_bUseSourceEOTFForShaper ? source : dest, tonemapping );
  }
-@@ -716,6 +718,21 @@ void calcColorTransform( lut1d_t * pShaper, int nLutSize1d,
+@@ -717,6 +719,21 @@
              pShaper->dataB[nVal] = shapedSourceColor.b;
          }
  
@@ -137,7 +132,7 @@ index f4dcd98..4614bf0 100644
          pShaper->finalize();
      }
  
-@@ -725,7 +742,10 @@ void calcColorTransform( lut1d_t * pShaper, int nLutSize1d,
+@@ -726,7 +743,10 @@
          glm::mat3 dest_from_xyz = glm::inverse( xyz_from_dest );
  
          glm::mat3 xyz_from_source = normalised_primary_matrix( source.primaries, source.white, 1.f );
@@ -147,9 +142,9 @@ index f4dcd98..4614bf0 100644
 +        glm::mat3 dest_from_source = tonemapping.bNormalizeShaper && source == dest
 +            ? glm::mat3( 1.f ) : dest_from_xyz * xyz_from_source;
  
-         // Precalc night mode scalars & digital gain
-         // amount and saturation are overdetermined but we separate the two as they conceptually represent
-@@ -804,6 +824,8 @@ void calcColorTransform( lut1d_t * pShaper, int nLutSize1d,
+         // Avoid roundoff when the output encoding is already native.
+         glm::mat3 dest_from_native( 1.f );
+@@ -813,6 +833,8 @@
  
                      // Apply tonemapping
                      destColorLinear = tonemapping.apply( destColorLinear );
@@ -159,10 +154,9 @@ index f4dcd98..4614bf0 100644
                      // Hue preservation
                      if ( g_bHuePreservationWhenClipping )
 diff --git a/src/color_helpers.h b/src/color_helpers.h
-index cefa74e..08ab337 100644
 --- a/src/color_helpers.h
 +++ b/src/color_helpers.h
-@@ -283,6 +283,8 @@ enum ETonemapOperator
+@@ -283,6 +283,8 @@
  struct tonemapping_t
  {
  	bool bUseShaper = true;
@@ -172,7 +166,6 @@ index cefa74e..08ab337 100644
  	ETonemapOperator eOperator = ETonemapOperator_None;
  	eetf_2390_t eetf2390;
 diff --git a/src/ime.cpp b/src/ime.cpp
-index 518ac02..756d846 100644
 --- a/src/ime.cpp
 +++ b/src/ime.cpp
 @@ -1,13 +1,17 @@
@@ -193,7 +186,7 @@ index 518ac02..756d846 100644
  #include <vector>
  
  #include <linux/input-event-codes.h>
-@@ -112,6 +116,19 @@ struct wlserver_input_method {
+@@ -112,6 +116,19 @@
  	struct wl_event_source *ime_reset_ime_keyboard_event_source;
  	struct wl_event_source *ime_release_ime_keypress_event_source;
  
@@ -213,7 +206,7 @@ index 518ac02..756d846 100644
  	uint32_t uFakeTimestamp = 0;
  };
  
-@@ -592,8 +609,145 @@ static void manager_handle_create_input_method(struct wl_client *client, struct
+@@ -592,8 +609,145 @@
  	ime->ime_release_ime_keypress_event_source = wl_event_loop_add_timer(manager->server->event_loop, release_key_if_needed, ime);
  }
  
@@ -359,7 +352,7 @@ index 518ac02..756d846 100644
  	struct wlserver_input_method *ime = new wlserver_input_method();
  	ime->resource = nullptr;
  	ime->manager = global_manager;
-@@ -607,9 +761,30 @@ struct wlserver_input_method *create_local_ime()
+@@ -607,9 +761,30 @@
  
  	wlr_keyboard_set_repeat_info(&ime->keyboard, 0, 0);
  
@@ -390,7 +383,7 @@ index 518ac02..756d846 100644
  	return ime;
  }
  
-@@ -653,3 +828,16 @@ void create_ime_manager(struct wlserver_t *wlserver)
+@@ -653,3 +828,16 @@
  
  	global_manager = manager;
  }
@@ -409,7 +402,6 @@ index 518ac02..756d846 100644
 +}
 \ No newline at end of file
 diff --git a/src/ime.hpp b/src/ime.hpp
-index 0887083..f1b8b63 100644
 --- a/src/ime.hpp
 +++ b/src/ime.hpp
 @@ -2,7 +2,11 @@
@@ -424,7 +416,7 @@ index 0887083..f1b8b63 100644
  #include "gamescope-input-method-protocol.h"
  
  void create_ime_manager(struct wlserver_t *wlserver);
-@@ -11,3 +15,12 @@ struct wlserver_input_method *create_local_ime();
+@@ -11,3 +15,12 @@
  void destroy_ime(struct wlserver_input_method * ime);
  void type_text(struct wlserver_input_method *ime, const char *text);
  void perform_action(struct wlserver_input_method *ime, enum gamescope_input_method_action action);
@@ -439,10 +431,9 @@ index 0887083..f1b8b63 100644
 +void cancel_local_text(struct wlserver_input_method *ime, bool keep_key_releases = false);
 \ No newline at end of file
 diff --git a/src/main.cpp b/src/main.cpp
-index eee5a02..2179868 100644
 --- a/src/main.cpp
 +++ b/src/main.cpp
-@@ -206,6 +206,7 @@ const char usage[] =
+@@ -206,6 +206,7 @@
  #if HAVE_OPENVR
  	"                                     openvr => use OpenVR backend (outputs as a VR overlay)\n"
  #endif
@@ -450,7 +441,7 @@ index eee5a02..2179868 100644
  	"                                     headless => use headless backend (no window, no DRM output)\n"
  	"                                     wayland => use Wayland backend\n"
  	"  --cursor                       path to default cursor image\n"
-@@ -491,6 +492,8 @@ static enum gamescope::GamescopeBackend parse_backend_name(const char *str)
+@@ -492,6 +493,8 @@
  	} else if (strcmp(str, "openvr") == 0) {
  		return gamescope::GamescopeBackend::OpenVR;
  #endif
@@ -459,7 +450,7 @@ index eee5a02..2179868 100644
  	} else if (strcmp(str, "headless") == 0) {
  		return gamescope::GamescopeBackend::Headless;
  	} else if (strcmp(str, "wayland") == 0) {
-@@ -1083,7 +1086,7 @@ int main(int argc, char **argv)
+@@ -1086,7 +1089,7 @@
  		return 1;
  	}
  
@@ -468,7 +459,7 @@ index eee5a02..2179868 100644
  	{
          if (CheckWaylandPresentationTime())
          {
-@@ -1121,6 +1124,9 @@ int main(int argc, char **argv)
+@@ -1124,6 +1127,9 @@
  			gamescope::IBackend::Set<gamescope::COpenVRBackend>();
  			break;
  #endif
@@ -479,10 +470,9 @@ index eee5a02..2179868 100644
  			gamescope::IBackend::Set<gamescope::CHeadlessBackend>();
  			break;
 diff --git a/src/meson.build b/src/meson.build
-index ae3ac16..c291991 100644
 --- a/src/meson.build
 +++ b/src/meson.build
-@@ -126,6 +126,8 @@ src = [
+@@ -128,6 +128,8 @@
    'LibInputHandler.cpp',
  ]
  
@@ -491,7 +481,7 @@ index ae3ac16..c291991 100644
  luajit_dep = dependency( 'luajit' )
  libinput_dep = dependency('libinput', required: true)
  
-@@ -195,7 +197,7 @@ gamescope_version = configure_file(
+@@ -197,7 +199,7 @@
      src, reshade_src, gamescope_version,
      include_directories : [reshade_include, sol2_include],
      dependencies: [
@@ -501,10 +491,9 @@ index ae3ac16..c291991 100644
        xkbcommon, thread_dep, sdl2_dep, wlroots_dep,
        vulkan_dep, liftoff_dep, dep_xtst, dep_xmu, cap_dep, epoll_dep, pipewire_dep, librt_dep,
 diff --git a/src/rendervulkan.cpp b/src/rendervulkan.cpp
-index 042b79f..daad4c1 100644
 --- a/src/rendervulkan.cpp
 +++ b/src/rendervulkan.cpp
-@@ -481,7 +481,7 @@ bool CVulkanDevice::createDevice()
+@@ -483,7 +483,7 @@
  		};
  		vk.GetPhysicalDeviceProperties2( physDev(), &props2 );
  
@@ -513,7 +502,7 @@ index 042b79f..daad4c1 100644
  			vk_log.errorf( "physical device has no primary node" );
  			return false;
  		}
-@@ -515,6 +515,23 @@ bool CVulkanDevice::createDevice()
+@@ -517,6 +517,23 @@
  #endif
  	}
  
@@ -538,7 +527,6 @@ index 042b79f..daad4c1 100644
  		vk_log.infof( "The vulkan driver does not support foreign queues,"
  		              " disabling modifier support.");
 diff --git a/src/steamcompmgr.cpp b/src/steamcompmgr.cpp
-index 4a152a0..ff2aff9 100644
 --- a/src/steamcompmgr.cpp
 +++ b/src/steamcompmgr.cpp
 @@ -30,6 +30,7 @@
@@ -549,7 +537,7 @@ index 4a152a0..ff2aff9 100644
  #include "HDRGamma22.h"
  #include "HDRTonemap.h"
  #include "gamescope_shared.h"
-@@ -361,6 +362,7 @@ create_color_mgmt_luts(
+@@ -365,6 +366,7 @@
  
  			tonemapping_t tonemapping{};
  			tonemapping.bUseShaper = true;
@@ -557,7 +545,7 @@ index 4a152a0..ff2aff9 100644
  
  			EOTF inputEOTF = static_cast<EOTF>( nInputEOTF );
  			float flGain = 1.f;
-@@ -456,6 +458,12 @@ create_color_mgmt_luts(
+@@ -460,6 +462,12 @@
  				buildPQColorimetry( &inputColorimetry, &colorMapping, displayColorimetry );
  			}
  
@@ -570,20 +558,20 @@ index 4a152a0..ff2aff9 100644
  			// Software backlight dim, only ever != 1 on PQ outputs.
  			flGain *= newColorMgmt.flBacklightLutGain;
  
-@@ -631,6 +639,12 @@ update_color_mgmt()
+@@ -635,6 +643,12 @@
+ 
  	if ( !GetBackend()->GetCurrentConnector() )
  		return;
- 
++
 +	// Anland HAL43 is a PQ consumer, even when every client currently uses SDR.
 +	if ( gamescope::AnlandOutputHDRMode().value_or( false ) )
 +	{
 +		gamescope::AnlandConfigureHDRColorMgmt( g_ColorMgmt.pending, gamescope::AnlandOutputSDRWhiteNits(), gamescope::AnlandOutputHDRContentGain() );
 +	}
-+
+ 
  	const bool bScaleSDRWhite = gamescope::ShouldScaleGamma22SDRWhite(
  		g_bOutputHDREnabled,
- 		g_bAppWantsHDRCached,
-@@ -4892,6 +4906,7 @@ void xwayland_ctx_t::DetermineAndApplyFocus( const std::vector< steamcompmgr_win
+@@ -4927,6 +4941,7 @@
  			/* Some games (e.g. DOOM Eternal) don't react well to being put back as
  			* iconic, so never do that. Only take them out of iconic. */
  			set_wm_state( ctx, id, ICCCM_NORMAL_STATE );
@@ -591,10 +579,11 @@ index 4a152a0..ff2aff9 100644
  
  			gpuvis_trace_printf( "determine_and_apply_focus focus %lu", id );
  
-@@ -4979,6 +4994,19 @@ void xwayland_ctx_t::DetermineAndApplyFocus( const std::vector< steamcompmgr_win
+@@ -5013,6 +5028,19 @@
+ 	// Fixes dropdowns in Steam CEF.
  	if ( keyboardFocusWindow && ctx->currentKeyboardFocusWindow && find_win( ctx, ctx->currentKeyboardFocusWindow ) == keyboardFocusWin )
  		keyboardFocusWindow = ctx->currentKeyboardFocusWindow;
- 
++
 +
 +
 +
@@ -607,11 +596,10 @@ index 4a152a0..ff2aff9 100644
 +		set_wm_state( ctx, ctx->focus.focusWindow->xwayland().id, ICCCM_NORMAL_STATE );
 +		ctx->currentKeyboardFocusWindow = None;
 +	}
-+
+ 
  	if ( ctx->focus.inputFocusWindow != inputFocus ||
  		ctx->focus.inputFocusMode != inputFocus->inputFocusMode ||
- 		ctx->currentKeyboardFocusWindow != keyboardFocusWindow )
-@@ -6754,6 +6782,8 @@ handle_wm_change_state(xwayland_ctx_t *ctx, steamcompmgr_win_t *w, XClientMessag
+@@ -6793,6 +6821,8 @@
  	if (state == ICCCM_ICONIC_STATE) {
  		xwm_log.debugf("Faking WM_CHANGE_STATE to ICONIC for window 0x%lx", w->xwayland().id);
  		set_wm_state( ctx, w->xwayland().id, ICCCM_ICONIC_STATE );
@@ -620,7 +608,7 @@ index 4a152a0..ff2aff9 100644
  	} else {
  		xwm_log.debugf("Unhandled WM_CHANGE_STATE to %ld for window 0x%lx", state, w->xwayland().id);
  	}
-@@ -7790,6 +7820,19 @@ handle_property_notify(xwayland_ctx_t *ctx, XPropertyEvent *ev)
+@@ -7825,6 +7855,19 @@
  		if ( set_sdr_input_gain( bit_cast<float>(val) ) )
  			hasRepaint = true;
  	}
@@ -640,7 +628,7 @@ index 4a152a0..ff2aff9 100644
  	if ( ev->atom == ctx->atoms.gamescopeForceWindowsFullscreen )
  	{
  		ctx->force_windows_fullscreen = !!get_prop( ctx, ctx->root, ctx->atoms.gamescopeForceWindowsFullscreen, 0 );
-@@ -7827,9 +7870,17 @@ handle_property_notify(xwayland_ctx_t *ctx, XPropertyEvent *ev)
+@@ -7862,9 +7905,17 @@
  		}
  
  		nightmode_t nightmode;
@@ -658,7 +646,7 @@ index 4a152a0..ff2aff9 100644
  
  		if ( set_color_nightmode( nightmode ) )
  			hasRepaint = true;
-@@ -9363,6 +9414,7 @@ void init_xwayland_ctx(uint32_t serverId, gamescope_xwayland_server_t *xwayland_
+@@ -9529,6 +9580,7 @@
  	ctx->atoms.gamescopeHDRTonemapOperator = XInternAtom( ctx->dpy, "GAMESCOPE_HDR_TONEMAP_OPERATOR", false );
  
  	ctx->atoms.gamescopeForceWindowsFullscreen = XInternAtom( ctx->dpy, "GAMESCOPE_FORCE_WINDOWS_FULLSCREEN", false );
@@ -666,7 +654,7 @@ index 4a152a0..ff2aff9 100644
  
  	ctx->atoms.gamescopeColorLut3DOverride = XInternAtom( ctx->dpy, "GAMESCOPE_COLOR_3DLUT_OVERRIDE", false );
  	ctx->atoms.gamescopeColorShaperLutOverride = XInternAtom( ctx->dpy, "GAMESCOPE_COLOR_SHAPERLUT_OVERRIDE", false );
-@@ -10585,11 +10637,14 @@ steamcompmgr_main(int argc, char **argv)
+@@ -10753,11 +10805,14 @@
  
  		// Capability is advertised to clients regardless of the live "active"
  		// state below, so games can request HDR while the panel is idling in SDR.
@@ -683,7 +671,7 @@ index 4a152a0..ff2aff9 100644
  				( cv_hdr_content_driven ||
  				  ( pConn && pConn->GetHDRInfo().bContentDrivenHDR ) );
  
-@@ -10929,9 +10984,9 @@ steamcompmgr_main(int argc, char **argv)
+@@ -11128,9 +11183,9 @@
  
  			// If we are running behind, allow tearing.
  
@@ -696,21 +684,20 @@ index 4a152a0..ff2aff9 100644
  			const bool bForceSyncFlip = bForceRepaint || is_fading_out( pPaintFocus );
  
  			// If we are compositing, always force sync flips because we currently wait
-@@ -11034,7 +11089,8 @@ steamcompmgr_main(int argc, char **argv)
+@@ -11252,7 +11307,8 @@
  				bShouldPaint = false;
  			}
  
 -			if ( bShouldPaint )
-+			// Keep pending damage while the backend is waiting for a writable target.
++			// Preserve pending damage until a writable consumer target is available.
 +			if ( bShouldPaint && !bBackendPaused )
  			{
- 				paint_all( pPaintFocus, eFlipType == FlipType::Async );
+ 				paint_all( pPaintFocus, eFlipType == FlipType::Async, bRepeatFrame );
  
 diff --git a/src/steamcompmgr_shared.hpp b/src/steamcompmgr_shared.hpp
-index 3ce6041..c6d7481 100644
 --- a/src/steamcompmgr_shared.hpp
 +++ b/src/steamcompmgr_shared.hpp
-@@ -137,6 +137,8 @@ struct steamcompmgr_win_t {
+@@ -147,6 +147,8 @@
  
  	bool isFullscreen = false;
  	bool isSysTrayIcon = false;
@@ -720,10 +707,9 @@ index 3ce6041..c6d7481 100644
  	bool skipTaskbar = false; 
  	bool skipPager = false;
 diff --git a/src/wlserver.cpp b/src/wlserver.cpp
-index 55d5594..5e098c8 100644
 --- a/src/wlserver.cpp
 +++ b/src/wlserver.cpp
-@@ -118,6 +118,8 @@ struct wlserver_content_override {
+@@ -119,6 +119,8 @@
  	uint32_t x11_window;
  	struct wl_listener surface_destroy_listener;
  	struct wl_resource *gamescope_swapchain;
@@ -732,7 +718,7 @@ index 55d5594..5e098c8 100644
  };
  
  std::mutex g_wlserver_xdg_shell_windows_lock;
-@@ -223,6 +225,12 @@ void wlserver_xdg_commit( ResListEntry_t entry )
+@@ -242,6 +244,12 @@
  }
  
  void xwayland_surface_commit(struct wlr_surface *wlr_surface) {
@@ -745,7 +731,7 @@ index 55d5594..5e098c8 100644
  	wlr_surface->current.committed = 0;
  
  	wlserver_x11_surface_info *wlserver_x11_surface_info = get_wl_surface_info(wlr_surface)->x11_surface;
-@@ -936,6 +944,20 @@ static void gamescope_swapchain_destroy_co( struct wl_resource *resource );
+@@ -960,6 +968,20 @@
  
  void gamescope_xwayland_server_t::handle_override_window_content( struct wl_client *client, struct wl_resource *gamescope_swapchain_resource, struct wlr_surface *surface, uint32_t x11_window )
  {
@@ -766,7 +752,7 @@ index 55d5594..5e098c8 100644
  	x11_window = x11_find_toplevel_for_xid( this->ctx->dpy, x11_window );
  
  	wlserver_x11_surface_info *x11_surface = lookup_x11_surface_info_from_xid( this, x11_window );
-@@ -949,7 +971,11 @@ void gamescope_xwayland_server_t::handle_override_window_content( struct wl_clie
+@@ -973,7 +995,11 @@
  
  	if ( content_overrides.count( x11_window ) ) {
  		if ( content_overrides[x11_window]->gamescope_swapchain == gamescope_swapchain_resource )
@@ -778,7 +764,7 @@ index 55d5594..5e098c8 100644
  #ifdef GAMESCOPE_SWAPCHAIN_DEBUG
  		wl_log.infof( "handle_override_window_content: (2) DESTROYING x11_window: 0x%x old_swapchain: %p new_swapchain: %p", x11_window, content_overrides[x11_window]->gamescope_swapchain, gamescope_swapchain_resource );
  #endif
-@@ -966,6 +992,8 @@ void gamescope_xwayland_server_t::handle_override_window_content( struct wl_clie
+@@ -990,6 +1016,8 @@
  	co->surface = surface;
  	co->x11_window = x11_window;
  	co->gamescope_swapchain = gamescope_swapchain_resource;
@@ -787,11 +773,129 @@ index 55d5594..5e098c8 100644
  	co->surface_destroy_listener.notify = content_override_handle_surface_destroy;
  	wl_signal_add( &surface->events.destroy, &co->surface_destroy_listener );
  	content_overrides[ x11_window ] = co;
+@@ -4150,6 +4178,72 @@
+ 	}
+ }
+ 
++// Shared native policy for backend-owned, mode-latched contacts.
++// Anland retains balanced multi-finger button ownership; gestures still use
++// the one upstream recognizer, Steam menu dispatch and release grace timer.
++gamescope::TouchClickMode wlserver_touch_mode_for_focus()
++{
++    auto mode = GetBackend()->GetTouchClickMode();
++    if ( g_bSteamUITouchPassthrough && wlserver.mouse_focus_is_steam &&
++         mode == gamescope::TouchClickModes::Left )
++        mode = gamescope::TouchClickModes::Passthrough;
++    auto *surface = wlserver.mouse_focus_surface;
++    if ( mode != gamescope::TouchClickModes::Disabled && surface &&
++         get_wl_surface_info( surface )->xdg_surface )
++        mode = gamescope::TouchClickModes::Passthrough;
++    return mode;
++}
++void wlserver_touch_gesture_down( double x, double y, int touch_id )
++{
++    assert( wlserver_is_lock_held() );
++    wlserver_edge_swipe_disarm_timer();
++    g_TouchPhysicalIds.insert( touch_id );
++    if ( wlserver.mouse_focus_surface )
++        wlserver_edge_swipe_down( touch_id, x * g_nOutputWidth, y * g_nOutputHeight );
++}
++void wlserver_touch_gesture_motion( double x, double y, int touch_id )
++{
++    assert( wlserver_is_lock_held() );
++    if ( wlserver.mouse_focus_surface )
++        wlserver_edge_swipe_motion( touch_id, x * g_nOutputWidth, y * g_nOutputHeight );
++}
++void wlserver_touch_gesture_cancel()
++{
++    assert( wlserver_is_lock_held() );
++    wlserver_edge_swipe_disarm_timer();
++    g_EdgeSwipes.clear();
++    g_TouchPhysicalIds.clear();
++    g_EdgeSwipePending = { 0, nullptr };
++}
++void wlserver_touch_gesture_up( int touch_id )
++{
++    assert( wlserver_is_lock_held() );
++    g_EdgeSwipes.erase( touch_id );
++	g_TouchPhysicalIds.erase( touch_id );
++
++	// Only the last finger may hand the gesture over, and only once the native
++	// up/button releases above are queued and flushed to the client.
++	if ( g_TouchPhysicalIds.empty() && g_EdgeSwipePending.nSide != 0 )
++	{
++		bool bPending = edge_swipe_enabled() &&
++			wlserver.mouse_focus_surface != nullptr &&
++			wlserver.mouse_focus_surface == g_EdgeSwipePending.pOriginSurface;
++
++		if ( bPending )
++		{
++			wlr_seat_touch_notify_frame( wlserver.wlr.seat );
++			if ( wlserver.display != nullptr )
++				wl_display_flush_clients( wlserver.display );
++			bPending = wlserver_edge_swipe_arm_timer();
++		}
++
++		// A dropped pending gesture is discarded, never dispatched late.
++		if ( !bPending )
++			g_EdgeSwipePending = { 0, nullptr };
++	}
++
++}
++
+ void wlserver_touchmotion( double x, double y, int touch_id, uint32_t time, bool bAlwaysWarpCursor, gamescope::IBackendConnector* connector )
+ {
+ 	assert( wlserver_is_lock_held() );
+@@ -4335,29 +4429,7 @@
+ 
+ 	wlserver_drag_anchor_release();
+ 
+-	g_TouchPhysicalIds.erase( touch_id );
+-
+-	// Only the last finger may hand the gesture over, and only once the native
+-	// up/button releases above are queued and flushed to the client.
+-	if ( g_TouchPhysicalIds.empty() && g_EdgeSwipePending.nSide != 0 )
+-	{
+-		bool bPending = edge_swipe_enabled() &&
+-			wlserver.mouse_focus_surface != nullptr &&
+-			wlserver.mouse_focus_surface == g_EdgeSwipePending.pOriginSurface;
+-
+-		if ( bPending )
+-		{
+-			wlr_seat_touch_notify_frame( wlserver.wlr.seat );
+-			if ( wlserver.display != nullptr )
+-				wl_display_flush_clients( wlserver.display );
+-			bPending = wlserver_edge_swipe_arm_timer();
+-		}
+-
+-		// A dropped pending gesture is discarded, never dispatched late.
+-		if ( !bPending )
+-			g_EdgeSwipePending = { 0, nullptr };
+-	}
+-
++	wlserver_touch_gesture_up( touch_id );
+ 	bump_input_counter();
+ }
+ 
+diff --git a/src/wlserver.hpp b/src/wlserver.hpp
+--- a/src/wlserver.hpp
++++ b/src/wlserver.hpp
+@@ -296,6 +296,11 @@
+ void wlserver_touchmotion( double x, double y, int touch_id, uint32_t time, bool bAlwaysWarpCursor = false, gamescope::IBackendConnector* connector = nullptr );
+ void wlserver_touchdown( double x, double y, int touch_id, uint32_t time, gamescope::IBackendConnector* connector = nullptr );
+ void wlserver_touchup( int touch_id, uint32_t time );
++gamescope::TouchClickMode wlserver_touch_mode_for_focus();
++void wlserver_touch_gesture_down( double x, double y, int touch_id );
++void wlserver_touch_gesture_motion( double x, double y, int touch_id );
++void wlserver_touch_gesture_up( int touch_id );
++void wlserver_touch_gesture_cancel();
+ 
+ void wlserver_send_frame_done( struct wlr_surface *surf, const struct timespec *when );
+ 
 diff --git a/src/xwayland_ctx.hpp b/src/xwayland_ctx.hpp
-index 4ae3d3c..078ab31 100644
 --- a/src/xwayland_ctx.hpp
 +++ b/src/xwayland_ctx.hpp
-@@ -230,6 +230,7 @@ struct xwayland_ctx_t final : public gamescope::IWaitable
+@@ -235,6 +235,7 @@
  		Atom gamescopeHDRTonemapOperator;
  
  		Atom gamescopeForceWindowsFullscreen;

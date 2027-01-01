@@ -25,11 +25,8 @@ export LANG=C.UTF-8 LC_ALL=C.UTF-8
 export PKG_CONFIG_PATH="$CACHE/sdk/usr/lib64/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 pkg-config --exists xwayland libpipewire-0.3 gbm
 SOURCE="$CACHE/source"
-# The Gamescope revision follows the Armada upstream base: armadaos-freedom builds
-# its gamescope from terra-gamescope at 3.16.31-ogc1, and its 40-patch series is
-# written against that tag (39/40 apply there, 1/40 on 3.17.0-ogc1). Keep this in
-# step with ARMADA_ROOT: a mismatch means the recipe below needs a real port again.
-[[ $(git -C "$SOURCE" rev-parse HEAD) == afd6eac6e1b5045119831b63854bad68ec4fd92c ]] || { echo 'Unexpected Gamescope revision' >&2; exit 1; }
+# Immutable OGC 3.17.0-ogc1 + Freedom 757ff7ae (44 patches).
+[[ $(git -C "$SOURCE" rev-parse HEAD) == 4246b87f49d6116d5f863131dcc401fc52840644 ]] || { echo 'Unexpected Gamescope revision' >&2; exit 1; }
 assert_clean_tree() {
     local tree=$1
     if ! git -C "$tree" diff --quiet --exit-code ||
@@ -190,15 +187,21 @@ s=(cache/'recipe/terra-gamescope.spec').read_text()
 # for the native rpmbuild used by this offline Armada build.
 s=s.replace('= %{evr}', '= %{?epoch:%{epoch}:}%{version}-%{release}')
 patches=sorted((armada/'packages/gamescope/patches').glob('[0-9][0-9][0-9][0-9]-*.patch'))
-assert len(patches)==40, f'Unexpected Armada patch count: {len(patches)}'
-# Armada's set is pinned by count on purpose: a different number means the
-# submodule/recipe assumptions in this script changed. 40 at armadaos-freedom
-# be6fc783, whose series is written against gamescope 3.16.31-ogc1. Anland's own changes are
-# not declared as Patch entries at all; they live inside %{SOURCE1000} and are
-# applied by %prep after %autopatch, so this file needs no edit to carry them.
+assert len(patches)==44, f'Unexpected Armada patch count: {len(patches)}'
+# Refresh revision, native patch count and Anland patch together.
 pos=s.index('BuildRequires:')
 s=s[:pos]+''.join(f'Patch: {p.name}\n' for p in patches)+'Source999: gamescope-source.tar\n'+s[pos:]
 s=s.replace('Release:        1%{?dist}', 'Release:        1%{?dist}.armada')
+# Terra Patch1 is already in pinned reshade; verify both includes, never hide rejects.
+assert s.count('Patch1:         0001-cstdint.patch') == 1
+s=s.replace('Patch1:         0001-cstdint.patch', '# Patch1: upstream in reshade 696b14cd')
+assert s.count('%autopatch -p1') == 1
+s=s.replace('%autopatch -p1', "grep -Fxq '#include <limits>' src/reshade/source/effect_parser_stmt.cpp\ngrep -Fxq '#include <cstdint>' src/reshade/source/effect_token.hpp\n%autopatch -p1")
+s=s.replace('%global _default_patch_fuzz 2', '%global _default_patch_fuzz 0')
+# wlroots is built from pinned 0.20.2 submodule, never system 0.18.
+s=s.replace('BuildRequires:  pkgconfig(wlroots-0.18)', '# wlroots: pinned 0.20.2 submodule')
+# Vulkan pNext header aliasing: optimized Clang 22 native timing test requires this.
+s=s.replace('    --auto-features=enabled', '    -Dcpp_args=-fno-strict-aliasing \\\n    --auto-features=enabled')
 assert s.count('%git_clone %{url} %{ver}')==1
 s=s.replace('%git_clone %{url} %{ver}', '%setup -q -T -c -n gamescope\ntar xf %{SOURCE999}')
 # SDK metadata is extracted privately to preserve the installed Anland Xwayland.
