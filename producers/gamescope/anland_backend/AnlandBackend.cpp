@@ -29,9 +29,6 @@
 #include <wlr/interfaces/wlr_keyboard.h>
 #include <wlr/types/wlr_keyboard_group.h>
 #include "wlr_end.hpp"
-// DIAG: needed for XQueryPointer (temporary).
-#include <X11/Xlib.h>
-#include <X11/extensions/XTest.h>
 
 extern int g_nPreferredOutputWidth;
 // The DRM backend nudges mangoapp from its vblank handler and the nested
@@ -810,6 +807,7 @@ struct PointerFocusWatch {
                     wlserver_mousebutton(button, false, time);
                 watch->backend->m_Buttons.clear();
             }
+            wlserver_touch_gesture_cancel();
             watch->backend->m_Touches.reset_pointer_focus();
         }
         static void KeyboardFocusChanged(wl_listener *listener, void *data)
@@ -887,30 +885,7 @@ struct PointerFocusWatch {
                     DispatchKey(self, ev->code, ev->pressed, time);
                 break;
             case AG_MOTION: {
-                // DIAG: prove the motion path runs and what it forwards.
                 const bool bConstrained = wlserver.GetCursorConstraint() != nullptr;
-                static int nMotionDiag = 0;
-                if (nMotionDiag < 40) {
-                    ++nMotionDiag;
-                    // Query the real X pointer so we can tell whether notify_motion
-                    // actually moves XWayland's global pointer.
-                    int nX = -1, nY = -1, nWx = -1, nWy = -1;
-                    unsigned int nMask = 0;
-                    Window nRootRet = 0, nChildRet = 0;
-                    gamescope_xwayland_server_t *pXsrv = wlserver_get_xwayland_server(0);
-                    _XDisplay *pDpy = pXsrv ? pXsrv->get_xdisplay() : nullptr;
-                    if (pDpy) {
-                        XQueryPointer(pDpy, DefaultRootWindow(pDpy), &nRootRet, &nChildRet,
-                                      &nX, &nY, &nWx, &nWy, &nMask);
-                    }
-                    fprintf(stderr, "ANLANDDIAG motion#%d con=%d abs=%.1f,%.1f d=%.1f,%.1f "
-                            "sx=%.1f sy=%.1f sc=%.2f,%.2f off=%.2f,%.2f xptr=%d,%d\n",
-                            nMotionDiag, bConstrained ? 1 : 0, ev->absolute_x, ev->absolute_y,
-                            ev->x, ev->y,
-                            wlserver.mouse_surface_cursorx, wlserver.mouse_surface_cursory,
-                            focusedWindowScaleX, focusedWindowScaleY,
-                            focusedWindowOffsetX, focusedWindowOffsetY, nX, nY);
-                }
                 if (bConstrained) {
                     wlserver_mousemotion(ev->x * focusedWindowScaleX,
                                          ev->y * focusedWindowScaleY, time);
@@ -922,16 +897,8 @@ struct PointerFocusWatch {
                 break;
             }
             case AG_BUTTON: {
-                // DIAG: prove whether the dedup gate forwards the event.
                 const bool bSend = ev->pressed ? self->m_Buttons.insert(ev->code).second
                                                : self->m_Buttons.erase(ev->code) != 0;
-                fprintf(stderr, "ANLANDDIAG btn=%d pressed=%d send=%d nbuttons=%zu "
-                        "focus=%p client=%p seat_focus=%p\n",
-                        ev->code, ev->pressed ? 1 : 0, bSend ? 1 : 0,
-                        self->m_Buttons.size(),
-                        (void *)wlserver.mouse_focus_surface,
-                        (void *)wlserver.wlr.seat->pointer_state.focused_client,
-                        (void *)wlserver.wlr.seat->pointer_state.focused_surface);
                 if (bSend)
                     wlserver_mousebutton(ev->code, ev->pressed, time);
                 break;
@@ -970,6 +937,7 @@ struct PointerFocusWatch {
             double offsetX = focusedWindowOffsetX, offsetY = focusedWindowOffsetY;
             if (!m_Touches.transform(ev.code, scaleX, scaleY, offsetX, offsetY))
                 return;
+            wlserver_touch_gesture_motion(ev.x, ev.y, ev.code);
             const double x = (ev.x * g_nOutputWidth + offsetX) * scaleX;
             const double y = (ev.y * g_nOutputHeight + offsetY) * scaleY;
             if (m_Touches.passthrough(ev.code)) {
@@ -986,7 +954,9 @@ struct PointerFocusWatch {
         {
             if (!wlserver.mouse_focus_surface)
                 return; // No press was delivered, so no release is owed.
-            const auto mode = GetTouchClickMode();
+            // Follow native Wayland / Steam UI passthrough policy, then latch
+            // the mode and transform until UP (including mid-contact mode changes).
+            const auto mode = wlserver_touch_mode_for_focus();
             if (mode == TouchClickModes::Disabled)
                 return;
             uint32_t button = 0;
@@ -1003,6 +973,7 @@ struct PointerFocusWatch {
                 focusedWindowOffsetX, focusedWindowOffsetY);
             if (!change.accepted)
                 return;
+            wlserver_touch_gesture_down(ev.x, ev.y, ev.code);
             if (button == AnlandTouchState::Passthrough) {
                 const double x = (ev.x * g_nOutputWidth + focusedWindowOffsetX) * focusedWindowScaleX;
                 const double y = (ev.y * g_nOutputHeight + focusedWindowOffsetY) * focusedWindowScaleY;
@@ -1024,6 +995,8 @@ struct PointerFocusWatch {
                 wlr_seat_touch_notify_up(wlserver.wlr.seat, time, id);
             else if (change.edge)
                 wlserver_mousebutton(change.button, false, time);
+            // Dispatch only after the final real contact has released.
+            wlserver_touch_gesture_up(id);
         }
         void AttachSession()
 
@@ -1066,6 +1039,8 @@ struct PointerFocusWatch {
                 wlr_keyboard_notify_key(wlserver.wlr.virtual_keyboard_device, &key);
             }
             for (auto button : m_Buttons) wlserver_mousebutton(button, false, time);
+            // Teardown is not a physical gesture release: never open Steam menus.
+            wlserver_touch_gesture_cancel();
             while (!m_Touches.empty()) TouchUp(m_Touches.first(), time);
             wlr_seat_touch_notify_frame(wlserver.wlr.seat);
             m_Keys.clear(); m_Buttons.clear();
